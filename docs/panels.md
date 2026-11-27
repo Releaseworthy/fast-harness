@@ -1,6 +1,6 @@
 # Panels: `panels/*.json`
 
-A panel is a view drawn by any program you write, in any language, with no rebuild of Fast Harness (PLAN.md D46, docs/efficiency-plan.md phase 21A). The program speaks JSON lines on stdin and stdout; the GUI draws its view tree with the theme's colours, the TUI draws the same tree as text.
+A panel is a view drawn by any program you write, in any language, with no rebuild of Fast Harness (PLAN.md D46, docs/efficiency-plan/04-phases/13-phase-21-ui-plugins.md (phase 21A)). The program speaks JSON lines on stdin and stdout; the GUI draws its view tree with the theme's colours, the TUI draws the same tree as text.
 
 ## The file
 

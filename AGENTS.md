@@ -1,52 +1,34 @@
 # AGENTS.md
 
 Rules for anyone (human or agent) changing this repo. Read `ARCHITECTURE.md` first (the current state), then the decision file of the area you touch (`docs/decisions/Dnn.md`, index in `PLAN.md`).
+Each section keeps one line per rule a reader must not miss; the full wording sits in the linked file.
 
-## Build and checks
+## Build and checks: docs/agents/checks.md
 
 - Windows: run commands with PowerShell (`pwsh`).
 - Every change ends green: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-- Network tests that call real services are `#[ignore]` and run by hand.
-- A change to a request body, the find tool, compaction or subagents, and every release tag, also passes `pwsh scripts/live-smoke.ps1` (six small live calls): scripted tests cannot tell that the API accepts a body (the `find_tools` result was an HTTP 400 on Claude until 2026-11-12).
-- The live smoke runs whatever `target/debug/fast-harness.exe` exists and `cargo test` does not rebuild it: `cargo build -p fast-harness` first.
+- Request body, find tool, compaction or subagent changes and every release tag also pass `pwsh scripts/live-smoke.ps1`,
+  after `cargo build -p fast-harness`; network tests are `#[ignore]` and run by hand.
 
-## Code
+## Code: docs/agents/code.md
 
-- Functions and methods: at most 50 lines. Files: under 500 lines; split a module before it gets there.
-- Dependencies: only the crates in `[workspace.dependencies]` of the root `Cargo.toml`. A new crate needs the maintainer's OK.
-- Layering (`crates/fast-harness-core/src/lib.rs`): a module never imports a higher one. OS specific code only under `platform/`; every `unsafe` block there has a `// SAFETY:` comment.
-- Files under the home folder are written only through `store::write_atomic` or `store::update` (never `fs::write`); a read-change-write is always `store::update` (PLAN.md D55).
-- The contracts are `http::Transport`, `llm::Provider`, `tools::Tool`, `auth::AuthSource`, `events::AgentEvent` and the `platform` items. Change one only together with every user of it.
-- No panics on input from the network, files or the model: return errors. `unwrap` and `expect` only in tests or on invariants with a comment.
-- Secrets: never in code, tests, fixtures, logs, traces or wire capture. Redact `authorization`, `x-api-key` and token fields. `Auth` prints as `<redacted>`.
-- Formats in `docs/formats.md` (trace, accounts) change only with a version bump and an update there in the same commit. A decision is `docs/decisions/Dnn.md` plus its `PLAN.md` index line; `ARCHITECTURE.md` stays under 12,000 bytes.
+- Functions and methods at most 50 lines, files under 500; only crates in `[workspace.dependencies]` (a new one needs the maintainer's OK).
+- Layering in `crates/fast-harness-core/src/lib.rs`; OS code only under `platform/`, every `unsafe` with `// SAFETY:`.
+- Home-folder files only through `store::write_atomic` or `store::update`, never `fs::write` (PLAN.md D55).
+- Contracts (`http::Transport`, `llm::Provider`, `tools::Tool`, `auth::AuthSource`, `events::AgentEvent`, `platform`) change with every user.
+- No panics on network, file or model input; secrets never in code, tests, fixtures, logs, traces or wire capture.
+- `docs/formats.md` changes only with a version bump; a decision is `docs/decisions/Dnn.md` plus its `PLAN.md` line.
 
-## Tests
+## Tests: docs/agents/tests.md
 
-- Model calls are tested with `http::ScriptedTransport`, including bodies split into tiny chunks.
-- Filesystem tests use a fresh temporary directory under `std::env::temp_dir()` and remove it.
-- Every bug fix comes with a test that failed before it.
-- An approvals test needs a tool with `Effect::Write` or `Effect::Run`: `approvals::covered` passes `Effect::Read` without asking.
-- Tool panics already become error results (`agent/tool_run.rs`): a test of the `service/turn.rs` panic guard needs a panicking transport.
-- Before scripting a tool call, read the tool's argument parser (`subagent` takes `description`, not `label`) and reuse a test builder (`hooks_support::bodies`, `approving` in `view_parity.rs`).
+- Model calls through `http::ScriptedTransport`; every bug fix comes with a test that failed before it.
+- Tests that need all tools build `Registry::new()`: every tool but `find_tools` is deferred (D30).
 
-## Pitfalls
+## Pitfalls: docs/agents/pitfalls.md
 
-- Two branches that add crates both touch Cargo.lock: on conflict take one side, run cargo metadata, commit, then build with --locked.
-- The ring crate (rustls) needs the MSVC C compiler.
-- Wire capture (off by default, `"wire": true` or `FAST_HARNESS_WIRE=1`) stores every request body: its size grows with the square of the step count.
 - GUI, TUI glyph, colour, Slint, window and icon rules and pitfalls: docs/pitfalls-gui.md, read before touching crates/fast-harness-gui, the TUI or a colour
-- Google Antigravity (provider, Google accounts, OAuth client, quota, its pitfalls and live test) lives on branch `antigravity` at a143cfa, not on main: PLAN.md D53 says how to bring it back.
-- Thinking and thought signatures go back only to the model that made them (`Message.model`, trace version 3): Anthropic drops foreign thinking.
-- Never share one `CARGO_TARGET_DIR` between worktrees of this repo: cargo gives the members the same unit hash everywhere and judges freshness by file times, so a build silently tested another worktree's core (2026-11-12). One target per worktree; touch a source copied with `Copy-Item`.
-- Never take two `RuntimeHost::runtime()` guards in one statement: temporaries live to its end and the mutex deadlocks.
-- A log line lacking a required key reads as `Record::Raw` and is skipped (D61): fixtures write whole lines.
-- Every tool but `find_tools` is deferred (D30): tests that need all tools loaded build `Registry::new()` and add them, while `tools::builtin()` starts with `find_tools`. On Claude the `cache_control` breakpoint sits on `find_tools`, the last tool that is not deferred.
-- Context, cache, compaction, subagent, steering and extension work follows docs/efficiency-plan.md: the system prompt and tool list are frozen per session, messages are append-only, tool results shrink before the first send (never after).
-- Tool calls of one step run by effect (PLAN.md D54): a new tool that only reads declares `Effect::Read` and runs alongside other reads; anything else stays serial, in call order.
-- Claude 5.x thinking blocks go back unchanged and bind to the prefix: never drop, shorten or reorder earlier messages on the client.
-- Reachability is not struct fields: `ext::v1` also reaches `HttpRequest`, `HttpHead`, `HttpError`, `Flow`, `HttpErrorKind` and `ToolSession` through `Transport` and `ToolCtx`, so walk trait method signatures before listing the types a rule must cover.
-- `#[non_exhaustive]` still allows `Default` plus field assignment: add setters only where outside code needs them.
-- A cross-crate literal migration: list every site with one regex and fix all before the first `cargo check` (it stops per crate).
-- `AgentEvent::ToolProgress` is live only (PLAN.md D58): never in the trace or a message; a view keeps a bounded tail and drops it at the result.
-- A CRLF working copy shows as `i/lf w/crlf` in `git ls-files --eol`: the commit is fine and `git checkout` of the file rewrites the tree.
+- Context, cache, compaction, subagent, steering and extension work follows docs/efficiency-plan.md (frozen prefix, append-only messages).
+- Never share one `CARGO_TARGET_DIR` between worktrees; never take two `RuntimeHost::runtime()` guards in one statement.
+- Thinking goes back unchanged and only to the model that made it; never drop, shorten or reorder earlier messages.
+- Tool calls of one step run by effect (PLAN.md D54); `AgentEvent::ToolProgress` is live only (PLAN.md D58).
+- Google Antigravity lives on branch `antigravity` at a143cfa, not on main (PLAN.md D53).

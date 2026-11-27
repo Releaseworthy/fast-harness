@@ -1,6 +1,6 @@
 # Native plugins and the build workflow
 
-PLAN.md D52, docs/efficiency-plan.md phase 21C. Most extensions are files and need no build (docs/extending.md, docs/panels.md, docs/ui-contract.md). A native plugin is for what files cannot do: a tool, provider, hook or panel written in Rust, compiled into a custom build. The official binaries are built with an empty plugin list and carry no plugin code.
+PLAN.md D52, docs/efficiency-plan/04-phases/13-phase-21-ui-plugins.md (phase 21)C. Most extensions are files and need no build (docs/extending.md, docs/panels.md, docs/ui-contract.md). A native plugin is for what files cannot do: a tool, provider, hook or panel written in Rust, compiled into a custom build. The official binaries are built with an empty plugin list and carry no plugin code.
 
 ## The API (`fast_harness_core::ext`)
 
